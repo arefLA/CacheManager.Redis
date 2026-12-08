@@ -12,11 +12,30 @@ namespace CacheManager.Redis.Extensions
         public static IServiceCollection AddRedisCacheManager(
             this IServiceCollection services,
             string? connectionString,
-            Action<RedisCacheMangerOptions>? configure = null)
+            Action<RedisCacheManagerOptions>? configure = null)
+        {
+            return Register(services, connectionString, new RedisCacheManagerOptions(), configure);
+        }
+
+        // configure has no default value here: with one, AddRedisCacheManager(connectionString) would be ambiguous.
+        [Obsolete("Use RedisCacheManagerOptions")]
+        public static IServiceCollection AddRedisCacheManager(
+            this IServiceCollection services,
+            string? connectionString,
+            Action<RedisCacheMangerOptions>? configure)
+        {
+            return Register(services, connectionString, new RedisCacheMangerOptions(), configure);
+        }
+
+        private static IServiceCollection Register<TOptions>(
+            IServiceCollection services,
+            string? connectionString,
+            TOptions cacheManagerOptions,
+            Action<TOptions>? configure)
+            where TOptions : RedisCacheManagerOptions
         {
             ArgumentGuard.ThrowIfNullOrWhiteSpace(connectionString);
 
-            var cacheManagerOptions = new RedisCacheMangerOptions();
             configure?.Invoke(cacheManagerOptions);
 
             services.AddStackExchangeRedisCache(redisOptions =>
