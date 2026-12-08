@@ -5,6 +5,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+- Removed the `Ardalis.GuardClauses` dependency. Argument checks throw the same exception types, parameter names and messages as before. If your app used `Guard.Against` only because this package brought it in, add `Ardalis.GuardClauses` to your project.
+
+---
+
 ## [2.3.1] — 2026-11-07
 
 ### Fixed

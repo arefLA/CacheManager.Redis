@@ -112,5 +112,33 @@ namespace CacheManager.Redis.Tests.Extensions
             // Assert
             act.Should().Throw<ArgumentException>().WithParameterName("connectionString");
         }
+
+        [Fact]
+        public void AddRedisCacheManager_ShouldThrowArgumentNullException_WhenConnectionStringIsNull()
+        {
+            // Arrange
+            var serviceCollection = new ServiceCollection();
+
+            // Act
+            Action act = () => serviceCollection.AddRedisCacheManager(null);
+
+            // Assert
+            act.Should().ThrowExactly<ArgumentNullException>().WithParameterName("connectionString");
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void AddRedisCacheManager_ShouldKeepTheEmptyMessage_WhenConnectionStringIsBlank(string input)
+        {
+            // Arrange
+            var serviceCollection = new ServiceCollection();
+
+            // Act
+            Action act = () => serviceCollection.AddRedisCacheManager(input);
+
+            // Assert
+            act.Should().Throw<ArgumentException>().WithMessage("Required input connectionString was empty.*");
+        }
     }
 }
