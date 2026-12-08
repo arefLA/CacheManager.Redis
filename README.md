@@ -250,7 +250,6 @@ Contributions and feature requests are welcome—open an issue to discuss ideas.
 
 - [StackExchange.Redis](https://stackexchange.github.io/StackExchange.Redis/)
 - [System.Text.Json](https://learn.microsoft.com/dotnet/api/system.text.json)
-- [Ardalis.GuardClauses](https://github.com/ardalis/GuardClauses)
 
 ---
 

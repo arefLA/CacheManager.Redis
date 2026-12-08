@@ -184,7 +184,9 @@ namespace CacheManager.Redis.Tests.Services
             Action act = () => redisCacheManager.Set(string.Empty, entity);
 
             // Assert
-            act.Should().Throw<ArgumentException>().WithParameterName("key");
+            act.Should().Throw<ArgumentException>()
+                .WithParameterName("key")
+                .WithMessage("Required input key was empty.*");
         }
 
         [Fact]
@@ -748,7 +750,7 @@ namespace CacheManager.Redis.Tests.Services
 
             var act = () => redisCacheManager.GetOrSetAsync<SampleObject?>("key", null);
 
-            await act.Should().ThrowAsync<ArgumentNullException>();
+            await act.Should().ThrowAsync<ArgumentNullException>().WithParameterName("factory");
         }
 
         [Fact]
@@ -1016,6 +1018,64 @@ namespace CacheManager.Redis.Tests.Services
             // Assert
             result.Should().BeFalse();
             await redisDistributedCache.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
+        }
+
+        [Theory]
+        [InlineData("Set")]
+        [InlineData("SetWithOptions")]
+        [InlineData("SetAsync")]
+        [InlineData("SetAsyncWithOptions")]
+        [InlineData("Refresh")]
+        [InlineData("RefreshAsync")]
+        [InlineData("Remove")]
+        [InlineData("RemoveAsync")]
+        [InlineData("GetOrSetAsync")]
+        public async Task ThrowingMethods_ShouldThrowWithoutCallingCache_WhenKeyIsWhiteSpace(string method)
+        {
+            // Arrange
+            var redisDistributedCache = Substitute.For<IRedisDistributedCache>();
+            var redisCacheManager = new RedisCacheManager<SampleObject>(redisDistributedCache);
+            var entity = new SampleObject();
+            var options = new DistributedCacheEntryOptions();
+            const string key = "   ";
+
+            // Act
+            Func<Task> act = async () =>
+            {
+                switch (method)
+                {
+                    case "Set": redisCacheManager.Set(key, entity); break;
+                    case "SetWithOptions": redisCacheManager.Set(key, entity, options); break;
+                    case "SetAsync": await redisCacheManager.SetAsync(key, entity); break;
+                    case "SetAsyncWithOptions": await redisCacheManager.SetAsync(key, entity, options); break;
+                    case "Refresh": redisCacheManager.Refresh(key); break;
+                    case "RefreshAsync": await redisCacheManager.RefreshAsync(key); break;
+                    case "Remove": redisCacheManager.Remove(key); break;
+                    case "RemoveAsync": await redisCacheManager.RemoveAsync(key); break;
+                    case "GetOrSetAsync": await redisCacheManager.GetOrSetAsync(key, _ => Task.FromResult(entity)); break;
+                }
+            };
+
+            // Assert
+            await act.Should().ThrowExactlyAsync<ArgumentException>()
+                .WithParameterName("key")
+                .WithMessage("Required input key was empty.*");
+            redisDistributedCache.ReceivedCalls().Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task SetAsync_WithOptions_ShouldThrowArgumentNullException_WhenKeyIsNull()
+        {
+            // Arrange
+            var redisDistributedCache = Substitute.For<IRedisDistributedCache>();
+            var redisCacheManager = new RedisCacheManager<SampleObject>(redisDistributedCache);
+
+            // Act
+            var act = () => redisCacheManager.SetAsync(null, new SampleObject(), new DistributedCacheEntryOptions());
+
+            // Assert
+            await act.Should().ThrowExactlyAsync<ArgumentNullException>().WithParameterName("key");
+            redisDistributedCache.ReceivedCalls().Should().BeEmpty();
         }
     }
 #pragma warning restore CS8625

@@ -3,7 +3,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Ardalis.GuardClauses;
 using CacheManager.Redis.Extensions;
 using CacheManager.Redis.Interfaces;
 using Microsoft.Extensions.Caching.Distributed;
@@ -39,8 +38,8 @@ namespace CacheManager.Redis.Services
             DistributedCacheEntryOptions? options = null, CancellationToken cancellationToken = default)
             where TResult : TEntity?
         {
-            Guard.Against.NullOrWhiteSpace(key);
-            Guard.Against.Null(factory);
+            ArgumentGuard.ThrowIfNullOrWhiteSpace(key);
+            ArgumentNullException.ThrowIfNull(factory);
             EnsureCanRoundTrip<TResult>();
 
             var cachedResponse = await cache.GetAsync(key, cancellationToken);
@@ -64,7 +63,7 @@ namespace CacheManager.Redis.Services
 
         public void Set(string key, TEntity entity)
         {
-            Guard.Against.NullOrWhiteSpace(key);
+            ArgumentGuard.ThrowIfNullOrWhiteSpace(key);
 
             Store(key, Serialize(entity));
         }
@@ -81,7 +80,7 @@ namespace CacheManager.Redis.Services
 
         public void Set(string key, TEntity entity, DistributedCacheEntryOptions options)
         {
-            Guard.Against.NullOrWhiteSpace(key);
+            ArgumentGuard.ThrowIfNullOrWhiteSpace(key);
 
             cache.Set(key, Serialize(entity), options);
         }
@@ -97,7 +96,7 @@ namespace CacheManager.Redis.Services
 
         public Task SetAsync(string key, TEntity entity, CancellationToken cancellationToken = default)
         {
-            Guard.Against.NullOrWhiteSpace(key);
+            ArgumentGuard.ThrowIfNullOrWhiteSpace(key);
 
             return StoreAsync(key, Serialize(entity), null, cancellationToken);
         }
@@ -105,14 +104,14 @@ namespace CacheManager.Redis.Services
         public Task SetAsync(string key, TEntity entity, DistributedCacheEntryOptions options,
             CancellationToken cancellationToken = default)
         {
-            Guard.Against.NullOrWhiteSpace(key);
+            ArgumentGuard.ThrowIfNullOrWhiteSpace(key);
             
             return cache.SetAsync(key, Serialize(entity), options, cancellationToken);
         }
 
         public void Refresh(string key)
         {
-            Guard.Against.NullOrWhiteSpace(key);
+            ArgumentGuard.ThrowIfNullOrWhiteSpace(key);
             
             cache.Refresh(key);
         }
@@ -129,7 +128,7 @@ namespace CacheManager.Redis.Services
 
         public Task RefreshAsync(string key, CancellationToken cancellationToken = default)
         {
-            Guard.Against.NullOrWhiteSpace(key);
+            ArgumentGuard.ThrowIfNullOrWhiteSpace(key);
             
             return cache.RefreshAsync(key, cancellationToken);
         }
@@ -146,7 +145,7 @@ namespace CacheManager.Redis.Services
 
         public void Remove(string key)
         {
-            Guard.Against.NullOrWhiteSpace(key);
+            ArgumentGuard.ThrowIfNullOrWhiteSpace(key);
             
             cache.Remove(key);
         }
@@ -163,7 +162,7 @@ namespace CacheManager.Redis.Services
 
         public Task RemoveAsync(string key, CancellationToken cancellationToken = default)
         {
-            Guard.Against.NullOrWhiteSpace(key);
+            ArgumentGuard.ThrowIfNullOrWhiteSpace(key);
             
             return cache.RemoveAsync(key, cancellationToken);
         }
