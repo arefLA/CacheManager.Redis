@@ -9,6 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Removed the `Ardalis.GuardClauses` dependency. Argument checks throw the same exception types, parameter names and messages as before. If your app used `Guard.Against` only because this package brought it in, add `Ardalis.GuardClauses` to your project.
+- The options class is now spelled `RedisCacheManagerOptions`. The old `RedisCacheMangerOptions` still works but is obsolete (warning CS0618). C# lambdas such as `options => ...` don't change.
+- F# only: `fun o -> ...` in `AddRedisCacheManager` no longer compiles (FS0041). Add the type: `fun (o: RedisCacheManagerOptions) -> ...`.
 
 ### Internal
 - Building no longer creates a NuGet package; only `dotnet pack` does. `dotnet pack` now also works on a clean checkout. The package contents don't change.

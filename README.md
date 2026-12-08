@@ -130,7 +130,7 @@ Serialization is handled through `System.Text.Json`; you can override serializer
 
 ## Configuring Options
 
-`RedisCacheMangerOptions` (note the historical spelling) allows you to tailor behaviour:
+`RedisCacheManagerOptions` allows you to tailor behaviour:
 
 | Option | Description |
 | --- | --- |
@@ -138,6 +138,14 @@ Serialization is handled through `System.Text.Json`; you can override serializer
 | `SerializerOptions` | Supply a `JsonSerializerOptions` instance for consistent naming policies, converters, etc. |
 | `DefaultCacheOptions` | Provide default `DistributedCacheEntryOptions` so that `Set`/`SetAsync` calls without explicit options still expire. |
 | `CustomImplementation` | Replace the default `RedisCacheManager<T>` with your own implementation/decorator. Must implement `IRedisCacheManager<T>`. |
+
+> **Upgrading to 2.4.0:** the options class is now spelled `RedisCacheManagerOptions`. The old `RedisCacheMangerOptions` still works but is obsolete; if your code names it, rename it. A lambda such as `options => ...` needs no change in C#.
+>
+> **F# users:** `fun o -> ...` is now ambiguous (FS0041). Add the type:
+>
+> ```fsharp
+> services.AddRedisCacheManager("...", fun (o: RedisCacheManagerOptions) -> o.InstanceName <- "app")
+> ```
 
 ### Custom decorator example
 
