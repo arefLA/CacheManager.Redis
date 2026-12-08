@@ -10,6 +10,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 - Removed the `Ardalis.GuardClauses` dependency. Argument checks throw the same exception types, parameter names and messages as before. If your app used `Guard.Against` only because this package brought it in, add `Ardalis.GuardClauses` to your project.
 
+### Internal
+- Building no longer creates a NuGet package; only `dotnet pack` does. `dotnet pack` now also works on a clean checkout. The package contents don't change.
+
 ---
 
 ## [2.3.1] — 2026-11-07
