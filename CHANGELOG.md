@@ -8,6 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- `Microsoft.Extensions.Caching.StackExchangeRedis` is now 8.0.34 on `net8.0` and 10.0.16 on `net10.0` (was 8.0.11 on both). This also raises the `Microsoft.Extensions.*` packages it depends on. If restore fails with NU1605, raise or remove your own reference to the package named in the error.
 - Removed the `Ardalis.GuardClauses` dependency. Argument checks throw the same exception types, parameter names and messages as before. If your app used `Guard.Against` only because this package brought it in, add `Ardalis.GuardClauses` to your project.
 - The options class is now spelled `RedisCacheManagerOptions`. The old `RedisCacheMangerOptions` still works but is obsolete (warning CS0618). C# lambdas such as `options => ...` don't change.
 - F# only: `fun o -> ...` in `AddRedisCacheManager` no longer compiles (FS0041). Add the type: `fun (o: RedisCacheManagerOptions) -> ...`.
