@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
         <Title>Redis Cache Manager</Title>
         <Authors>Aref Nozarpour</Authors>
         <Company>Phoenix.Devs</Company>
