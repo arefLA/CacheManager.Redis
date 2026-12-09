@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
 using CacheManager.Redis.Extensions;
@@ -202,24 +204,59 @@ namespace CacheManager.Redis.Services
                 : cache.SetAsync(key, payload, effectiveOptions, cancellationToken);
         }
 
-        // A subclass result is only safe to cache if the serializer writes and reads it back as that subclass
-        // (e.g. [JsonDerivedType] on TEntity). Otherwise only TEntity's fields are stored and the next read
-        // returns a TEntity, so fail on the first call instead of the second.
+        // A subclass result is only safe to cache if the serializer writes and reads it back as that subclass.
+        // Otherwise the next read returns a TEntity, so fail on the first call instead of the second.
         private void EnsureCanRoundTrip<TResult>()
         {
             if (typeof(TResult) == typeof(TEntity)) return;
 
+            if (!HasTypeName(GetEntityTypeInfo(), typeof(TResult)))
+                throw SubclassDataLoss(typeof(TResult));
+        }
+
+        // Opt-in check on the value being written: its runtime type can be a subclass even when its declared type isn't.
+        private void EnsureNoDataLoss(TEntity entity)
+        {
+            if (!cache.ThrowOnSubclassDataLoss || entity is null) return;
+
+            var runtimeType = entity.GetType();
+            var type = runtimeType;
+            // Generated proxies (such as EF Core lazy loading) add no data of their own.
+            if (type.Assembly.IsDynamic && type.BaseType is not null) type = type.BaseType;
+            if (type == typeof(TEntity)) return;
+
+            // Collections, dictionaries, object and custom converters are not written member by member.
+            var typeInfo = GetEntityTypeInfo();
+            if (typeInfo.Kind != JsonTypeInfoKind.Object) return;
+            if (!HasTypeName(typeInfo, type)) throw SubclassDataLoss(type);
+
+            // The serializer sees the proxy's own type, which isn't listed, and this setting writes it as TEntity.
+            if (type != runtimeType && typeInfo.PolymorphismOptions!.UnknownDerivedTypeHandling ==
+                JsonUnknownDerivedTypeHandling.FallBackToBaseType)
+                throw new InvalidOperationException(
+                    $"IRedisCacheManager<{typeof(TEntity).Name}> can't cache a generated proxy of {type.Name}: " +
+                    $"FallBackToBaseType would keep only the {typeof(TEntity).Name} fields. " +
+                    $"Use FallBackToNearestAncestor on {typeof(TEntity).Name}, or store a plain {type.Name}.");
+        }
+
+        private JsonTypeInfo GetEntityTypeInfo()
+        {
             // options.GetTypeInfo is cached per options instance, so this costs no reflection after the first call.
             // MakeReadOnly fills in the default resolver for unused options, as the serializer does on first use.
             var options = cache.SerializerOptions ?? DefaultSerializerOptions;
             options.MakeReadOnly(populateMissingResolver: true);
-            var derivedTypes = options.GetTypeInfo(typeof(TEntity)).PolymorphismOptions?.DerivedTypes;
-
-            if (derivedTypes is null || derivedTypes.All(d => d.DerivedType != typeof(TResult)))
-                throw new InvalidOperationException(
-                    $"IRedisCacheManager<{typeof(TEntity).Name}> can't cache {typeof(TResult).Name}: only the {typeof(TEntity).Name} fields would be stored. " +
-                    $"Use IRedisCacheManager<{typeof(TResult).Name}>, or add [JsonDerivedType(typeof({typeof(TResult).Name}))] to {typeof(TEntity).Name}.");
+            return options.GetTypeInfo(typeof(TEntity));
         }
+
+        // Only a [JsonDerivedType] with a name stores the type, which is needed to read the value back as that type.
+        private static bool HasTypeName(JsonTypeInfo typeInfo, Type type)
+            => typeInfo.PolymorphismOptions?.DerivedTypes
+                .Any(d => d.DerivedType == type && d.TypeDiscriminator is not null) == true;
+
+        private static InvalidOperationException SubclassDataLoss(Type type)
+            => new(
+                $"IRedisCacheManager<{typeof(TEntity).Name}> can't cache {type.Name}: only the {typeof(TEntity).Name} fields would be kept. " +
+                $"Use IRedisCacheManager<{type.Name}>, or add or replace this line on {typeof(TEntity).Name}: [JsonDerivedType(typeof({type.Name}), \"{type.Name.ToLowerInvariant()}\")].");
 
         private TEntity? Deserialize(byte[] bytes)
         {
@@ -234,6 +271,10 @@ namespace CacheManager.Redis.Services
         }
 
         private byte[] Serialize(TEntity entity)
-            => JsonSerializer.SerializeToUtf8Bytes(entity, cache.SerializerOptions ?? DefaultSerializerOptions);
+        {
+            EnsureNoDataLoss(entity);
+
+            return JsonSerializer.SerializeToUtf8Bytes(entity, cache.SerializerOptions ?? DefaultSerializerOptions);
+        }
     }
 }

@@ -112,7 +112,7 @@ var book = await _cacheManager.GetOrSetAsync(
 
 If the factory returns `null`, nothing is cached. When you don't pass options, `DefaultCacheOptions` is used.
 
-The factory should return the manager's type (`Book` here). If it returns a subclass, use a manager for that subclass, or mark the base class with `[JsonDerivedType]`. Otherwise `GetOrSetAsync` throws an `InvalidOperationException` on the first call, before anything is cached.
+The factory should return the manager's type (`Book` here). If it is declared to return a subclass that can't be read back (see [Subclasses](#subclasses)), `GetOrSetAsync` throws an `InvalidOperationException` on the first call, before anything is cached.
 
 Available operations:
 
@@ -126,6 +126,29 @@ Available operations:
 
 Serialization is handled through `System.Text.Json`; you can override serializer settings globally via registration options.
 
+### Subclasses
+
+Values are stored as the manager's type. If you pass a `Dog` to an `IRedisCacheManager<Animal>`, only the `Animal` fields are kept, without an error. To keep everything, either use an `IRedisCacheManager<Dog>`, or list the subclass on the base class **with a name**:
+
+```csharp
+[JsonDerivedType(typeof(Dog), "dog")]
+public class Animal { /* ... */ }
+```
+
+Without the name, the value is read back as an `Animal`. Don't change a name while data using it is still cached.
+
+Once a base class has `[JsonDerivedType]`, list every subclass you store. Storing an unlisted one fails with an exception, unless you set `UnknownDerivedTypeHandling` to a fallback, which can drop data without an error. Generated proxies such as EF Core lazy-loading objects count as unlisted.
+
+Needs version 2.4.0 or later: to get an error instead of losing data, turn on `ThrowOnSubclassDataLoss`:
+
+```csharp
+builder.Services.AddRedisCacheManager(connectionString, options => options.ThrowOnSubclassDataLoss = true);
+```
+
+Writing a subclass that isn't listed with a name then throws an `InvalidOperationException` and stores nothing, even if the subclass adds no data. Generated proxies are judged by their base class, but a proxy of a listed subclass is stored only if the base class uses `FallBackToNearestAncestor`; otherwise writing it throws. This includes `TrySet`, which returns `false` only for a bad key. Only the value itself is checked, not its properties or list items.
+
+Managers for collections, dictionaries, `object` or a type with a custom converter are not checked. For example, a `PagedList<T> : List<T>` stored through an `IRedisCacheManager<List<T>>` still loses its own properties without an error.
+
 ---
 
 ## Configuring Options
@@ -138,6 +161,7 @@ Serialization is handled through `System.Text.Json`; you can override serializer
 | `SerializerOptions` | Supply a `JsonSerializerOptions` instance for consistent naming policies, converters, etc. |
 | `DefaultCacheOptions` | Provide default `DistributedCacheEntryOptions` so that `Set`/`SetAsync` calls without explicit options still expire. |
 | `CustomImplementation` | Replace the default `RedisCacheManager<T>` with your own implementation/decorator. Must implement `IRedisCacheManager<T>`. |
+| `ThrowOnSubclassDataLoss` | Needs version 2.4.0 or later. Throw when storing a subclass that isn't listed with a name (see [Subclasses](#subclasses)). Off by default; a `CustomImplementation` gets this check only if it uses `RedisCacheManager<T>`. |
 
 > **Upgrading to 2.4.0:** the options class is now spelled `RedisCacheManagerOptions`. The old `RedisCacheMangerOptions` still works but is obsolete; if your code names it, rename it. A lambda such as `options => ...` needs no change in C#.
 >

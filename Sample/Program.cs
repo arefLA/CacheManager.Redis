@@ -36,5 +36,5 @@ app.Run();
 //     {
 //         SlidingExpiration = TimeSpan.FromDays(1)
 //     };
-//     
+//     options.ThrowOnSubclassDataLoss = true; // fail instead of silently dropping a subclass's extra fields
 // });

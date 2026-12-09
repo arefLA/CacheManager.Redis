@@ -54,7 +54,10 @@ namespace CacheManager.Redis.Extensions
                 return new RedisDistributedCache(
                     cacheOptions,
                     cacheManagerOptions.SerializerOptions,
-                    cacheManagerOptions.DefaultCacheOptions);
+                    cacheManagerOptions.DefaultCacheOptions)
+                {
+                    ThrowOnSubclassDataLoss = cacheManagerOptions.ThrowOnSubclassDataLoss
+                };
             });
 
             if (cacheManagerOptions.CustomImplementation is not null &&
