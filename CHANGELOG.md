@@ -5,22 +5,26 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [2.4.0] — 2026-12-09
 
 ### Added
-- `ThrowOnSubclassDataLoss` option, off by default. When on, storing a subclass that isn't listed with a named `[JsonDerivedType]` (for example a `Dog` in an `IRedisCacheManager<Animal>`) throws an `InvalidOperationException` and stores nothing, even if the subclass adds no data. Collection, dictionary, `object` and custom converter managers are not checked.
-
-### Fixed
-- The `GetOrSetAsync` subclass error suggested `[JsonDerivedType]` without a name, which doesn't read the subclass back. The message and docs now show `[JsonDerivedType(typeof(Dog), "dog")]`, and the nameless form is rejected on the first call instead of the second. If you used the nameless form, remove the affected cache keys after adding a name: data cached without one still reads back as the base class, or throws a `NotSupportedException` if the base is abstract or an interface.
+- `RedisCacheManagerOptions`, the correctly spelled options class.
+- `ThrowOnSubclassDataLoss` option, off by default. When on, storing a subclass that isn't listed with a named `[JsonDerivedType]` (for example a `Dog` in an `IRedisCacheManager<Animal>`) throws an `InvalidOperationException` and stores nothing, even if the subclass adds no data. Collection, dictionary, `object` and custom converter managers are not checked. `IRedisDistributedCache` has a matching member that defaults to `false`.
 
 ### Changed
 - `Microsoft.Extensions.Caching.StackExchangeRedis` is now 8.0.34 on `net8.0` and 10.0.16 on `net10.0` (was 8.0.11 on both). This also raises the `Microsoft.Extensions.*` packages it depends on. If restore fails with NU1605, raise or remove your own reference to the package named in the error.
 - Removed the `Ardalis.GuardClauses` dependency. Argument checks throw the same exception types, parameter names and messages as before. If your app used `Guard.Against` only because this package brought it in, add `Ardalis.GuardClauses` to your project.
-- The options class is now spelled `RedisCacheManagerOptions`. The old `RedisCacheMangerOptions` still works but is obsolete (warning CS0618). C# lambdas such as `options => ...` don't change.
 - F# only: `fun o -> ...` in `AddRedisCacheManager` no longer compiles (FS0041). Add the type: `fun (o: RedisCacheManagerOptions) -> ...`.
+
+### Fixed
+- The `GetOrSetAsync` subclass error suggested `[JsonDerivedType]` without a name, which doesn't read the subclass back. The message and docs now show `[JsonDerivedType(typeof(Dog), "dog")]`, and the nameless form is rejected on the first call instead of the second. If you used the nameless form, remove the affected cache keys after adding a name: data cached without one still reads back as the base class, or throws a `NotSupportedException` if the base is abstract or an interface.
+
+### Deprecated
+- `RedisCacheMangerOptions` is marked `[Obsolete]` (warning CS0618) but still works. If your code names it, use `RedisCacheManagerOptions`. C# lambdas such as `options => ...` don't change.
 
 ### Internal
 - Building no longer creates a NuGet package; only `dotnet pack` does. `dotnet pack` now also works on a clean checkout. The package contents don't change.
+- 47 new tests (130 total, on net8.0 and net10.0).
 
 ---
 
