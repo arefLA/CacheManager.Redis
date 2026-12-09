@@ -2,12 +2,16 @@
 #pragma warning disable CS8625
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using CacheManager.Redis.Interfaces;
 using CacheManager.Redis.Services;
+using CacheManager.Redis.Tests.Fakers;
 using CacheManager.Redis.Tests.Models;
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Distributed;
@@ -1076,6 +1080,354 @@ namespace CacheManager.Redis.Tests.Services
             // Assert
             await act.Should().ThrowExactlyAsync<ArgumentNullException>().WithParameterName("key");
             redisDistributedCache.ReceivedCalls().Should().BeEmpty();
+        }
+
+        [Fact]
+        public void Set_ShouldStoreOnlyBaseFields_WhenSubclassCheckIsOff()
+        {
+            // Arrange
+            var redisDistributedCache = Substitute.For<IRedisDistributedCache>();
+            var redisCacheManager = new RedisCacheManager<PlainAnimal>(redisDistributedCache);
+
+            // Act
+            redisCacheManager.Set("key", new PlainDog { Name = "Rex", Breed = "Husky" });
+
+            // Assert
+            redisDistributedCache.Received(1).Set("key",
+                Arg.Is<byte[]>(b => Encoding.UTF8.GetString(b) == "{\"Name\":\"Rex\"}"),
+                Arg.Any<DistributedCacheEntryOptions>());
+        }
+
+        [Theory]
+        [InlineData("Set")]
+        [InlineData("SetWithOptions")]
+        [InlineData("TrySet")]
+        [InlineData("TrySetWithOptions")]
+        [InlineData("SetAsync")]
+        [InlineData("SetAsyncWithOptions")]
+        [InlineData("GetOrSetAsync")]
+        public async Task Write_ShouldThrowAndStoreNothing_WhenSubclassDataWouldBeLost(string method)
+        {
+            // Arrange
+            var redisDistributedCache = StrictCache();
+            var redisCacheManager = new RedisCacheManager<PlainAnimal>(redisDistributedCache);
+            PlainAnimal dog = new PlainDog { Name = "Rex", Breed = "Husky" };
+            var options = new DistributedCacheEntryOptions();
+
+            // Act
+            Func<Task> act = async () =>
+            {
+                switch (method)
+                {
+                    case "Set": redisCacheManager.Set("key", dog); break;
+                    case "SetWithOptions": redisCacheManager.Set("key", dog, options); break;
+                    case "TrySet": redisCacheManager.TrySet("key", dog); break;
+                    case "TrySetWithOptions": redisCacheManager.TrySet("key", dog, options); break;
+                    case "SetAsync": await redisCacheManager.SetAsync("key", dog); break;
+                    case "SetAsyncWithOptions": await redisCacheManager.SetAsync("key", dog, options); break;
+                    case "GetOrSetAsync": await redisCacheManager.GetOrSetAsync("key", _ => Task.FromResult(dog)); break;
+                }
+            };
+
+            // Assert
+            await act.Should().ThrowExactlyAsync<InvalidOperationException>()
+                .WithMessage("*[JsonDerivedType(typeof(PlainDog), \"plaindog\")]*");
+            redisDistributedCache.ReceivedCalls()
+                .Should().NotContain(call => call.GetMethodInfo().Name.StartsWith("Set"));
+        }
+
+        [Fact]
+        public void Set_ShouldThrow_WhenSubclassIsListedWithoutAName()
+        {
+            // Arrange
+            var redisCacheManager = new RedisCacheManager<NamelessAnimal>(StrictCache());
+
+            // Act
+            var act = () => redisCacheManager.Set("key", new NamelessDog());
+
+            // Assert
+            act.Should().ThrowExactly<InvalidOperationException>().WithMessage("*add or replace*");
+        }
+
+        [Fact]
+        public void Set_ShouldStore_WhenStrictAndNoDataWouldBeLost()
+        {
+            // Arrange
+            var redisDistributedCache = StrictCache();
+
+            // Act
+            new RedisCacheManager<PlainAnimal>(redisDistributedCache).Set("exact", new PlainAnimal());
+            new RedisCacheManager<PlainAnimal>(redisDistributedCache).Set("proxy", Substitute.ForPartsOf<PlainAnimal>());
+            new RedisCacheManager<MarkedAnimal>(redisDistributedCache).Set("named", new MarkedDog());
+            new RedisCacheManager<IEnumerable<PlainAnimal>>(redisDistributedCache).Set("list", new List<PlainAnimal>());
+            new RedisCacheManager<PlainAnimal>(redisDistributedCache).Set("null", null);
+
+            // Assert
+            redisDistributedCache.ReceivedCalls()
+                .Count(call => call.GetMethodInfo().Name == "Set").Should().Be(5);
+        }
+
+        [Fact]
+        public async Task GetOrSetAsync_ShouldThrowOnTheFirstCall_WhenSubclassIsListedWithoutAName()
+        {
+            // Arrange
+            var redisDistributedCache = Substitute.For<IRedisDistributedCache>();
+            var redisCacheManager = new RedisCacheManager<NamelessAnimal>(redisDistributedCache);
+
+            // Act
+            var act = () => redisCacheManager.GetOrSetAsync("key", _ => Task.FromResult(new NamelessDog()));
+
+            // Assert
+            await act.Should().ThrowExactlyAsync<InvalidOperationException>();
+            redisDistributedCache.ReceivedCalls()
+                .Should().NotContain(call => call.GetMethodInfo().Name.EndsWith("Async"));
+        }
+
+        [Fact]
+        public void Set_ShouldReadBackAsTheSubclass_WhenSubclassHasAName()
+        {
+            // Arrange
+            var redisCacheManager = new RedisCacheManager<MarkedAnimal>(new FakeRedisDistributedCache());
+
+            // Act
+            redisCacheManager.Set("key", new MarkedDog { Name = "Rex", Breed = "Husky" });
+            redisCacheManager.TryGet("key", out var result);
+
+            // Assert
+            result.Should().BeOfType<MarkedDog>().Which.Breed.Should().Be("Husky");
+        }
+
+        [Fact]
+        public async Task GetOrSetAsync_ShouldStoreTheNamedSubclass_WhenStrict()
+        {
+            // Arrange
+            var redisDistributedCache = StrictCache();
+            var redisCacheManager = new RedisCacheManager<MarkedAnimal>(redisDistributedCache);
+            MarkedAnimal dog = new MarkedDog { Breed = "Husky" };
+
+            // Act
+            await redisCacheManager.GetOrSetAsync("key", _ => Task.FromResult(dog));
+
+            // Assert
+            await redisDistributedCache.Received(1).SetAsync("key",
+                Arg.Is<byte[]>(b => Encoding.UTF8.GetString(b).StartsWith("{\"$type\":\"dog\"")),
+                Arg.Any<DistributedCacheEntryOptions>(), Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task GetOrSetAsync_ShouldStoreOnlyBaseFields_WhenSubclassCheckIsOff()
+        {
+            // Arrange
+            var redisCacheManager = new RedisCacheManager<PlainAnimal>(new FakeRedisDistributedCache());
+            PlainAnimal dog = new PlainDog { Name = "Rex", Breed = "Husky" };
+
+            // Act
+            await redisCacheManager.GetOrSetAsync("key", _ => Task.FromResult(dog));
+            var cached = await redisCacheManager.GetAsync("key");
+
+            // Assert
+            cached.Should().BeOfType<PlainAnimal>().Which.Name.Should().Be("Rex");
+        }
+
+        [Fact]
+        public void Set_ShouldThrow_WhenStrictAndTheValueWouldLoseData()
+        {
+            // Arrange
+            var cache = StrictCache();
+
+            // Act
+            Action interfaceManager = () => new RedisCacheManager<IPet>(cache).Set("key", new PetFish());
+            Action abstractManager = () => new RedisCacheManager<Shape>(cache).Set("key", new Circle());
+            Action subclassProxy = () =>
+                new RedisCacheManager<PlainAnimal>(cache).Set("key", Substitute.ForPartsOf<PlainDog>());
+            Action unlistedSubclass = () =>
+                new RedisCacheManager<MarkedAnimal>(cache).Set("key", new UnlistedFish());
+
+            // Assert
+            interfaceManager.Should().ThrowExactly<InvalidOperationException>();
+            abstractManager.Should().ThrowExactly<InvalidOperationException>();
+            subclassProxy.Should().ThrowExactly<InvalidOperationException>();
+            unlistedSubclass.Should().ThrowExactly<InvalidOperationException>();
+        }
+
+        [Fact]
+        public void Set_ShouldThrowAndStoreNothing_WhenProxyOfListedSubclassWouldFallBackToTheBase()
+        {
+            // Arrange
+            var cache = StrictCache();
+            var redisCacheManager = new RedisCacheManager<BaseFallbackAnimal>(cache);
+
+            // Act
+            var act = () => redisCacheManager.Set("key", Substitute.ForPartsOf<BaseFallbackDog>());
+
+            // Assert
+            act.Should().ThrowExactly<InvalidOperationException>().WithMessage("*FallBackToNearestAncestor*");
+            cache.ReceivedCalls().Should().NotContain(call => call.GetMethodInfo().Name.StartsWith("Set"));
+        }
+
+        [Fact]
+        public void Set_ShouldStore_WhenStrictAndTheFallbackLosesNothing()
+        {
+            // Arrange
+            var cache = StrictCache();
+            var nearestAncestor = Substitute.ForPartsOf<AncestorFallbackDog>();
+            nearestAncestor.Breed = "Husky";
+
+            // Act
+            new RedisCacheManager<BaseFallbackAnimal>(cache).Set("plain", new BaseFallbackDog());
+            new RedisCacheManager<BaseFallbackAnimal>(cache).Set("baseProxy", Substitute.ForPartsOf<BaseFallbackAnimal>());
+            new RedisCacheManager<AncestorFallbackAnimal>(cache).Set("ancestor", nearestAncestor);
+
+            // Assert
+            cache.ReceivedCalls().Count(call => call.GetMethodInfo().Name == "Set").Should().Be(3);
+            cache.Received(1).Set("ancestor",
+                Arg.Is<byte[]>(b => Encoding.UTF8.GetString(b) == "{\"$type\":\"dog\",\"Breed\":\"Husky\"}"),
+                Arg.Any<DistributedCacheEntryOptions>());
+        }
+
+        [Fact]
+        public void Set_ShouldStore_WhenStrictAndTheValueIsNotWrittenMemberByMember()
+        {
+            // Arrange
+            var cache = StrictCache();
+            cache.SerializerOptions.Returns(new JsonSerializerOptions { Converters = { new PlainAnimalConverter() } });
+
+            // Act
+            new RedisCacheManager<object>(cache).Set("object", new PlainDog());
+            new RedisCacheManager<IReadOnlyDictionary<string, int>>(cache).Set("map", new Dictionary<string, int>());
+            new RedisCacheManager<PlainAnimal>(cache).Set("converter", new PlainDog());
+
+            // Assert
+            cache.ReceivedCalls().Count(call => call.GetMethodInfo().Name == "Set").Should().Be(3);
+        }
+
+        [Fact]
+        public void TrySet_ShouldReturnFalseWithoutThrowing_WhenStrictAndTheKeyIsBlank()
+        {
+            // Arrange
+            var redisCacheManager = new RedisCacheManager<PlainAnimal>(StrictCache());
+
+            // Act
+            var result = redisCacheManager.TrySet(" ", new PlainDog());
+
+            // Assert
+            result.Should().BeFalse();
+        }
+
+        [Fact]
+        public void ThrowOnSubclassDataLoss_ShouldBeOff_ForAnImplementationThatDoesNotDefineIt()
+        {
+            // Arrange
+            IRedisDistributedCache cache = new FakeRedisDistributedCache();
+
+            // Assert
+            cache.ThrowOnSubclassDataLoss.Should().BeFalse();
+        }
+
+        [Fact]
+        public void Set_ShouldStoreWithoutChecking_WhenStrictAndOnlyNestedOrCollectionDataIsLost()
+        {
+            // Arrange
+            var cache = new FakeRedisDistributedCache();
+            var strict = StrictCache();
+            strict.When(c => c.Set(Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<DistributedCacheEntryOptions>()))
+                .Do(call => cache.Set(call.Arg<string>(), call.Arg<byte[]>(), call.Arg<DistributedCacheEntryOptions>()));
+            var dog = new PlainDog { Name = "Rex", Breed = "Husky" };
+
+            // Act
+            new RedisCacheManager<Kennel>(strict).Set("property", new Kennel { Resident = dog });
+            new RedisCacheManager<List<PlainAnimal>>(strict).Set("item", new List<PlainAnimal> { dog });
+            new RedisCacheManager<List<PlainAnimal>>(strict).Set("paged", new PagedList<PlainAnimal> { TotalCount = 5 });
+
+            // Assert
+            Encoding.UTF8.GetString(cache.Get("property")!).Should().Be("{\"Resident\":{\"Name\":\"Rex\"}}");
+            Encoding.UTF8.GetString(cache.Get("item")!).Should().Be("[{\"Name\":\"Rex\"}]");
+            Encoding.UTF8.GetString(cache.Get("paged")!).Should().Be("[]");
+        }
+
+        [Fact]
+        public void Set_ShouldFailInTheSerializer_WhenAListedBaseGetsAnUnlistedRuntimeType()
+        {
+            // Arrange
+            var notStrict = Substitute.For<IRedisDistributedCache>();
+            var strict = StrictCache();
+
+            // Act
+            Action unlistedSubclass = () =>
+                new RedisCacheManager<MarkedAnimal>(notStrict).Set("key", new UnlistedFish());
+            Action proxyOfListedSubclass = () =>
+                new RedisCacheManager<MarkedAnimal>(strict).Set("key", Substitute.ForPartsOf<MarkedDog>());
+
+            // Assert
+            unlistedSubclass.Should().ThrowExactly<NotSupportedException>();
+            proxyOfListedSubclass.Should().ThrowExactly<NotSupportedException>();
+            notStrict.ReceivedCalls().Should().NotContain(call => call.GetMethodInfo().Name.StartsWith("Set"));
+            strict.ReceivedCalls().Should().NotContain(call => call.GetMethodInfo().Name.StartsWith("Set"));
+        }
+
+        [Fact]
+        public async Task Write_ShouldReportTheBlankKeyFirst_WhenStrictAndTheValueWouldLoseData()
+        {
+            // Arrange
+            var redisCacheManager = new RedisCacheManager<PlainAnimal>(StrictCache());
+
+            // Act
+            Action set = () => redisCacheManager.Set(" ", new PlainDog());
+            Func<Task> setAsync = () => redisCacheManager.SetAsync(" ", new PlainDog());
+
+            // Assert
+            set.Should().ThrowExactly<ArgumentException>().WithParameterName("key");
+            await setAsync.Should().ThrowExactlyAsync<ArgumentException>().WithParameterName("key");
+        }
+
+        [Fact]
+        public async Task GetOrSetAsync_ShouldStoreTheValue_WhenStrictAndTheFactoryReturnsTheManagersType()
+        {
+            // Arrange
+            var redisDistributedCache = StrictCache();
+            var redisCacheManager = new RedisCacheManager<PlainAnimal>(redisDistributedCache);
+
+            // Act
+            PlainAnimal result = await redisCacheManager.GetOrSetAsync("key",
+                _ => Task.FromResult(new PlainAnimal { Name = "Rex" }));
+
+            // Assert
+            result.Name.Should().Be("Rex");
+            await redisDistributedCache.Received(1).SetAsync("key",
+                Arg.Is<byte[]>(b => Encoding.UTF8.GetString(b) == "{\"Name\":\"Rex\"}"),
+                Arg.Any<DistributedCacheEntryOptions>(), Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task GetOrSetAsync_ShouldStoreNothing_WhenStrictAndTheFactoryReturnsNull()
+        {
+            // Arrange
+            var redisDistributedCache = StrictCache();
+            var redisCacheManager = new RedisCacheManager<PlainAnimal>(redisDistributedCache);
+
+            // Act
+            var result = await redisCacheManager.GetOrSetAsync("key", _ => Task.FromResult<PlainAnimal?>(null));
+
+            // Assert
+            result.Should().BeNull();
+            redisDistributedCache.ReceivedCalls()
+                .Should().NotContain(call => call.GetMethodInfo().Name.StartsWith("Set"));
+        }
+
+        private sealed class PlainAnimalConverter : JsonConverter<PlainAnimal>
+        {
+            public override PlainAnimal Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+                => throw new NotSupportedException();
+
+            public override void Write(Utf8JsonWriter writer, PlainAnimal value, JsonSerializerOptions options)
+                => writer.WriteStringValue(value.Name);
+        }
+
+        private static IRedisDistributedCache StrictCache()
+        {
+            var redisDistributedCache = Substitute.For<IRedisDistributedCache>();
+            redisDistributedCache.ThrowOnSubclassDataLoss.Returns(true);
+            return redisDistributedCache;
         }
     }
 #pragma warning restore CS8625

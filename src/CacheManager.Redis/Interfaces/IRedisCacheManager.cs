@@ -46,8 +46,12 @@ namespace CacheManager.Redis.Interfaces
         /// Throws an <see cref="ArgumentException" /> if <paramref name="key" /> is an empty or white space string.
         /// Throws an <see cref="InvalidOperationException" /> before reading or writing the cache if <typeparamref name="TResult"/>
         /// is a subclass of <typeparamref name="TEntity"/> that the serializer can't read back as that subclass. To cache
-        /// subclasses, use a manager for the subclass, or mark <typeparamref name="TEntity"/> with <c>[JsonDerivedType]</c>.
+        /// subclasses, use a manager for the subclass, or mark <typeparamref name="TEntity"/> with
+        /// <c>[JsonDerivedType(typeof(Subclass), "name")]</c>. The name is required.
         /// Also throws it if the key already holds a different subclass.
+        /// With <see cref="RedisCacheManagerOptions.ThrowOnSubclassDataLoss" /> on, it also throws it, and stores nothing,
+        /// if <paramref name="factory"/> is declared to return <typeparamref name="TEntity"/> but returns a subclass that
+        /// isn't listed with a name. See the option for what is checked.
         /// A cached value that cannot be deserialized is treated as a miss.
         /// If <paramref name="factory"/> returns null, nothing is stored and null is returned.
         /// <typeparamref name="TResult"/> is inferred from <paramref name="factory"/>: a factory returning
@@ -64,9 +68,12 @@ namespace CacheManager.Redis.Interfaces
         /// <param name="entity">The entity to set in the cache.</param>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ArgumentException"></exception>
+        /// <exception cref="InvalidOperationException"></exception>
         /// <remarks>
         /// Throws an <see cref="ArgumentNullException" /> if <paramref name="key" /> is null.
         /// Throws an <see cref="ArgumentException" /> if <paramref name="key" /> is an empty or white space string.
+        /// Throws an <see cref="InvalidOperationException" /> if <see cref="RedisCacheManagerOptions.ThrowOnSubclassDataLoss" />
+        /// is on and <paramref name="entity" /> is a subclass that isn't listed with a name. See the option for what is checked.
         /// </remarks>
         void Set(string key, TEntity entity);
 
@@ -76,8 +83,11 @@ namespace CacheManager.Redis.Interfaces
         /// <param name="key">A string identifying the requested entity.</param>
         /// <param name="entity">The entity to set in the cache.</param>
         /// <returns>true if the set was sent to the cache; otherwise false.</returns>
+        /// <exception cref="InvalidOperationException"></exception>
         /// <remarks>
         /// Returns false if the key is null or whitespace, without calling the cache.
+        /// Throws an <see cref="InvalidOperationException" /> if <see cref="RedisCacheManagerOptions.ThrowOnSubclassDataLoss" />
+        /// is on and <paramref name="entity" /> is a subclass that isn't listed with a name. See the option for what is checked.
         /// </remarks>
         bool TrySet(string key, TEntity entity);
 
@@ -89,9 +99,12 @@ namespace CacheManager.Redis.Interfaces
         /// <param name="options">The cache options for the entity.</param>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ArgumentException"></exception>
+        /// <exception cref="InvalidOperationException"></exception>
         /// <remarks>
         /// Throws an <see cref="ArgumentNullException" /> if <paramref name="key" /> is null.
         /// Throws an <see cref="ArgumentException" /> if <paramref name="key" /> is an empty or white space string.
+        /// Throws an <see cref="InvalidOperationException" /> if <see cref="RedisCacheManagerOptions.ThrowOnSubclassDataLoss" />
+        /// is on and <paramref name="entity" /> is a subclass that isn't listed with a name. See the option for what is checked.
         /// </remarks>
         void Set(string key, TEntity entity, DistributedCacheEntryOptions options);
 
@@ -102,8 +115,11 @@ namespace CacheManager.Redis.Interfaces
         /// <param name="entity">The entity to set in the cache.</param>
         /// <param name="options"></param>
         /// <returns>true if the set was sent to the cache; otherwise false.</returns>
+        /// <exception cref="InvalidOperationException"></exception>
         /// <remarks>
         /// Returns false if the key is null or whitespace, without calling the cache.
+        /// Throws an <see cref="InvalidOperationException" /> if <see cref="RedisCacheManagerOptions.ThrowOnSubclassDataLoss" />
+        /// is on and <paramref name="entity" /> is a subclass that isn't listed with a name. See the option for what is checked.
         /// </remarks>
         bool TrySet(string key, TEntity entity, DistributedCacheEntryOptions options);
 
@@ -116,9 +132,12 @@ namespace CacheManager.Redis.Interfaces
         /// <returns>The <see cref="Task"/> that represents the asynchronous operation.</returns>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ArgumentException"></exception>
+        /// <exception cref="InvalidOperationException"></exception>
         /// <remarks>
         /// Throws an <see cref="ArgumentNullException" /> if <paramref name="key" /> is null.
         /// Throws an <see cref="ArgumentException" /> if <paramref name="key" /> is an empty or white space string.
+        /// Throws an <see cref="InvalidOperationException" /> if <see cref="RedisCacheManagerOptions.ThrowOnSubclassDataLoss" />
+        /// is on and <paramref name="entity" /> is a subclass that isn't listed with a name. See the option for what is checked.
         /// </remarks>
         Task SetAsync(string key, TEntity entity, CancellationToken cancellationToken = default);
 
@@ -132,9 +151,12 @@ namespace CacheManager.Redis.Interfaces
         /// <returns>The <see cref="Task"/> that represents the asynchronous operation.</returns>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ArgumentException"></exception>
+        /// <exception cref="InvalidOperationException"></exception>
         /// <remarks>
         /// Throws an <see cref="ArgumentNullException" /> if <paramref name="key" /> is null.
         /// Throws an <see cref="ArgumentException" /> if <paramref name="key" /> is an empty or white space string.
+        /// Throws an <see cref="InvalidOperationException" /> if <see cref="RedisCacheManagerOptions.ThrowOnSubclassDataLoss" />
+        /// is on and <paramref name="entity" /> is a subclass that isn't listed with a name. See the option for what is checked.
         /// </remarks>
         Task SetAsync(string key, TEntity entity, DistributedCacheEntryOptions options,
             CancellationToken cancellationToken = default);

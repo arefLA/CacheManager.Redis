@@ -14,5 +14,6 @@ namespace CacheManager.Redis.Services
     {
         public JsonSerializerOptions? SerializerOptions { get; } = serializerOptions;
         public DistributedCacheEntryOptions? CacheOptions { get; } = cacheOptions;
+        public bool ThrowOnSubclassDataLoss { get; init; }
     }
 }

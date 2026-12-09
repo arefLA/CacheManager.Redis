@@ -99,6 +99,23 @@ namespace CacheManager.Redis.Tests.Extensions
             distributedCache.CacheOptions.Should().Be(cacheOptions);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AddRedisCacheManager_ShouldPassThrowOnSubclassDataLoss_ToRedisDistributedCache(bool value)
+        {
+            // Arrange
+            var services = new ServiceCollection();
+
+            // Act
+            services.AddRedisCacheManager("connectionString", options => options.ThrowOnSubclassDataLoss = value);
+
+            using var provider = services.BuildServiceProvider();
+
+            // Assert
+            provider.GetRequiredService<IRedisDistributedCache>().ThrowOnSubclassDataLoss.Should().Be(value);
+        }
+
         [Fact]
         public void AddRedisCacheManager_ShouldApplyOptions_WhenLambdaUsesRedisCacheManagerOptions()
         {

@@ -7,6 +7,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `ThrowOnSubclassDataLoss` option, off by default. When on, storing a subclass that isn't listed with a named `[JsonDerivedType]` (for example a `Dog` in an `IRedisCacheManager<Animal>`) throws an `InvalidOperationException` and stores nothing, even if the subclass adds no data. Collection, dictionary, `object` and custom converter managers are not checked.
+
+### Fixed
+- The `GetOrSetAsync` subclass error suggested `[JsonDerivedType]` without a name, which doesn't read the subclass back. The message and docs now show `[JsonDerivedType(typeof(Dog), "dog")]`, and the nameless form is rejected on the first call instead of the second. If you used the nameless form, remove the affected cache keys after adding a name: data cached without one still reads back as the base class, or throws a `NotSupportedException` if the base is abstract or an interface.
+
 ### Changed
 - `Microsoft.Extensions.Caching.StackExchangeRedis` is now 8.0.34 on `net8.0` and 10.0.16 on `net10.0` (was 8.0.11 on both). This also raises the `Microsoft.Extensions.*` packages it depends on. If restore fails with NU1605, raise or remove your own reference to the package named in the error.
 - Removed the `Ardalis.GuardClauses` dependency. Argument checks throw the same exception types, parameter names and messages as before. If your app used `Guard.Against` only because this package brought it in, add `Ardalis.GuardClauses` to your project.
